@@ -73,7 +73,6 @@ msix_config:
   publisher_display_name: Kiri
   identity_name: FluentEpub.FluentEpub
   publisher: CN=9AD0141A-3599-4A6C-BC62-AFB18E2AF8EC
-  msix_version: 0.1.0.0
   logo_path: assets/branding/512x512.png
-  short_plugin_name: FluentEpub
+  output_name: windows
   capabilities: internetClient, runFullTrust
