@@ -55,18 +55,90 @@ jobs:
             echo "release_version=$release_version" >> "$GITHUB_OUTPUT"
           fi
 
-  publish:
-    name: Publish GitHub Release
+  build-and-release:
+    name: Linux and Release
     needs: detect-version-change
     if: needs.detect-version-change.outputs.changed == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Find release notes range
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+
+      - name: Install Linux Build Requirements
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build Linux Desktop
+        working-directory: packages/client
+        run: |
+          flutter config --enable-linux-desktop
+          flutter build linux --release
+
+      - name: Package .Deb
+        env:
+          VERSION: ${{ needs.detect-version-change.outputs.version }}
+        run: |
+          mkdir -p debian_build/DEBIAN debian_build/usr/bin \
+            debian_build/usr/share/fluent-epub \
+            debian_build/usr/share/applications \
+            debian_build/usr/share/icons/hicolor/512x512/apps
+          cp -r packages/client/build/linux/x64/release/bundle/* debian_build/usr/share/fluent-epub/
+          ln -s /usr/share/fluent-epub/fluent_epub debian_build/usr/bin/fluent_epub
+          cp packages/client/assets/branding/512x512.png debian_build/usr/share/icons/hicolor/512x512/apps/app.fluentepub.png
+          cat <<EOF > debian_build/usr/share/applications/app.fluentepub.desktop
+          [Desktop Entry]
+          Name=Fluent Epub
+          Comment=WYSIWYG epub reader and editor
+          Exec=fluent_epub
+          Icon=app.fluentepub
+          Terminal=false
+          Type=Application
+          Categories=Office;TextEditor;Viewer;
+          EOF
+          cat <<EOF > debian_build/DEBIAN/control
+          Package: fluent-epub
+          Version: $VERSION
+          Architecture: amd64
+          Maintainer: Kiri <support@fluentepub.app>
+          Homepage: https://fluentepub.app
+          Depends: libgtk-3-0 | libgtk-3-0t64, libatspi2.0-0 | libatspi2.0-0t64
+          Description: Fluent Epub: WYSIWYG epub reader and editor
+          EOF
+          dpkg-deb --build debian_build linux-amd64.deb
+
+      - name: Package AppImage
+        run: |
+          wget -O appimagetool "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x appimagetool
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/512x512/apps
+          cp -r packages/client/build/linux/x64/release/bundle/* AppDir/usr/bin/
+          cp packages/client/assets/branding/512x512.png AppDir/app.fluentepub.png
+          cp packages/client/assets/branding/512x512.png AppDir/usr/share/icons/hicolor/512x512/apps/app.fluentepub.png
+          cat <<EOF > AppDir/app.fluentepub.desktop
+          [Desktop Entry]
+          Name=Fluent Epub
+          Comment=WYSIWYG epub reader and editor
+          Exec=fluent_epub
+          Icon=app.fluentepub
+          Terminal=false
+          Type=Application
+          Categories=Office;TextEditor;Viewer;
+          EOF
+          chmod +x AppDir/usr/bin/fluent_epub
+          ./appimagetool --appimage-extract-and-run AppDir linux-x86_64.AppImage
+
+      - name: Find previous release tag
         id: prev_tag
         run: |
           PREV=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
@@ -88,7 +160,7 @@ jobs:
         run: |
           if ! grep -q '^- ' github_release_notes.txt; then
             printf '## Release Notes\n\n### Changes\n\n%s\n\n---\n%s\n' \
-              'First desktop builds for Fluent Epub.' \
+              'Small fixes to keep Fluent Epub running smoothly.' \
               'Found a bug or have ideas? Open one at https://github.com/urGirlkiri/fluentepub/issues' \
               > github_release_notes.txt
           fi
@@ -99,3 +171,14 @@ jobs:
           tag_name: v${{ needs.detect-version-change.outputs.release_version }}
           name: "v${{ needs.detect-version-change.outputs.release_version }}"
           body_path: github_release_notes.txt
+          files: |
+            linux-amd64.deb
+            linux-x86_64.AppImage
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Linux Bundle for Flatpak
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundle
+          path: packages/client/build/linux/x64/release/bundle/
