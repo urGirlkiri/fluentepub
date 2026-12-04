@@ -1,0 +1,101 @@
+name: Desktop Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  detect-version-change:
+    name: Check new version
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+      version: ${{ steps.check.outputs.version }}
+      release_version: ${{ steps.check.outputs.release_version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check client version against latest tag
+        id: check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          current=$(grep '^version:' packages/client/pubspec.yaml | awk '{print $2}')
+          release_version=${current%%+*}
+
+          if [ -z "$release_version" ]; then
+            echo "::error::no version: field in packages/client/pubspec.yaml"
+            exit 1
+          fi
+
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "Manual run, releasing v$release_version regardless of tags."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "version=$current" >> "$GITHUB_OUTPUT"
+            echo "release_version=$release_version" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          latest_tag=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+
+          if [ "$latest_tag" = "v$release_version" ]; then
+            echo "Version v$release_version is already released."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New version detected: v$release_version (previous tag: ${latest_tag:-none})"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "version=$current" >> "$GITHUB_OUTPUT"
+            echo "release_version=$release_version" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    name: Publish GitHub Release
+    needs: detect-version-change
+    if: needs.detect-version-change.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find release notes range
+        id: prev_tag
+        run: |
+          PREV=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          if [ -n "$PREV" ]; then
+            echo "range=$PREV..HEAD" >> "$GITHUB_OUTPUT"
+            echo "Documenting commits since $PREV"
+          else
+            echo "range=" >> "$GITHUB_OUTPUT"
+            echo "No previous tag, documenting full history"
+          fi
+
+      - name: Generate release notes (git-cliff)
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: --verbose --output github_release_notes.txt ${{ steps.prev_tag.outputs.range }}
+
+      - name: Fallback notes when nothing surfaced
+        run: |
+          if ! grep -q '^- ' github_release_notes.txt; then
+            printf '## Release Notes\n\n### Changes\n\n%s\n\n---\n%s\n' \
+              'First desktop builds for Fluent Epub.' \
+              'Found a bug or have ideas? Open one at https://github.com/urGirlkiri/fluentepub/issues' \
+              > github_release_notes.txt
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.detect-version-change.outputs.release_version }}
+          name: "v${{ needs.detect-version-change.outputs.release_version }}"
+          body_path: github_release_notes.txt
