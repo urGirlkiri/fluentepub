@@ -5,6 +5,12 @@ analyzer:
     - custom_lint
   language:
     strict-casts: true
+  exclude:
+    - build/**
+    - web/**
+    - windows/**
+    - macos/**
+    - linux/**
 
 linter:
   rules:
