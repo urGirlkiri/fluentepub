@@ -70,8 +70,8 @@ flutter_launcher_icons:
 
 msix_config:
   display_name: Fluent Epub
-  publisher_display_name: Kiri
-  identity_name: FluentEpub.FluentEpub
+  publisher_display_name: Ghetto Coders
+  identity_name: GhettoCoders.FluentEpub
   publisher: CN=9AD0141A-3599-4A6C-BC62-AFB18E2AF8EC
   logo_path: assets/branding/512x512.png
   output_name: windows
