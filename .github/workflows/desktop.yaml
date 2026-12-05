@@ -74,29 +74,15 @@ jobs:
       - name: Install Linux Build Requirements
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
+            liblzma-dev desktop-file-utils
 
-      - name: Install Dependencies
-        run: flutter pub get
-
-      - name: Build Linux Desktop
-        working-directory: packages/client
+      - name: Stage desktop entry and icons
         run: |
-          flutter config --enable-linux-desktop
-          flutter build linux --release
-
-      - name: Package .Deb
-        env:
-          VERSION: ${{ needs.detect-version-change.outputs.version }}
-        run: |
-          mkdir -p debian_build/DEBIAN debian_build/usr/bin \
-            debian_build/usr/share/fluent-epub \
-            debian_build/usr/share/applications \
-            debian_build/usr/share/icons/hicolor/512x512/apps
-          cp -r packages/client/build/linux/x64/release/bundle/* debian_build/usr/share/fluent-epub/
-          ln -s /usr/share/fluent-epub/fluent_epub debian_build/usr/bin/fluent_epub
-          cp packages/client/assets/branding/512x512.png debian_build/usr/share/icons/hicolor/512x512/apps/app.fluentepub.png
-          cat <<EOF > debian_build/usr/share/applications/app.fluentepub.desktop
+          mkdir -p stage/icons/hicolor/512x512/apps stage/pixmaps
+          cp packages/client/assets/branding/512x512.png stage/icons/hicolor/512x512/apps/app.fluentepub.png
+          cp packages/client/assets/branding/512x512.png stage/pixmaps/app.fluentepub.png
+          cat <<'DESKTOP' > stage/app.fluentepub.desktop
           [Desktop Entry]
           Name=Fluent Epub
           Comment=WYSIWYG epub reader and editor
@@ -104,18 +90,56 @@ jobs:
           Icon=app.fluentepub
           Terminal=false
           Type=Application
+          StartupWMClass=app.fluentepub
           Categories=Office;TextEditor;Viewer;
-          EOF
+          Keywords=epub;ebook;reader;editor;
+          DESKTOP
+
+      - name: Package .Deb
+        env:
+          VERSION: ${{ needs.detect-version-change.outputs.version }}
+        run: |
+          mkdir -p debian_build/DEBIAN debian_build/usr/bin \
+            debian_build/usr/share/fluent-epub debian_build/usr/share/applications \
+            debian_build/usr/share/icons debian_build/usr/share/pixmaps
+          cp -r packages/client/build/linux/x64/release/bundle/* debian_build/usr/share/fluent-epub/
+          ln -s /usr/share/fluent-epub/fluent_epub debian_build/usr/bin/fluent_epub
+          cp stage/app.fluentepub.desktop debian_build/usr/share/applications/
+          cp -r stage/icons/. debian_build/usr/share/icons/
+          cp -r stage/pixmaps/. debian_build/usr/share/pixmaps/
           cat <<EOF > debian_build/DEBIAN/control
           Package: fluent-epub
           Version: $VERSION
           Architecture: amd64
           Maintainer: Kiri <support@fluentepub.app>
           Homepage: https://fluentepub.app
-          Depends: libgtk-3-0 | libgtk-3-0t64, libatspi2.0-0 | libatspi2.0-0t64
+          Depends: libgtk-3-0 | libgtk-3-0t64, libatspi2.0-0 | libatspi2.0-0t64, hicolor-icon-theme
           Description: Fluent Epub: WYSIWYG epub reader and editor
           EOF
-          dpkg-deb --build debian_build linux-amd64.deb
+          cat <<EOF > debian_build/DEBIAN/postinst
+          #!/bin/sh
+          set -e
+          if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor
+          fi
+          if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database -q /usr/share/applications
+          fi
+          exit 0
+          EOF
+          cat <<EOF > debian_build/DEBIAN/postrm
+          #!/bin/sh
+          set -e
+          if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor
+          fi
+          if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database -q /usr/share/applications
+          fi
+          exit 0
+          EOF
+          chmod 755 debian_build/DEBIAN/postinst debian_build/DEBIAN/postrm
+          dpkg-deb --build --root-owner-group debian_build linux-amd64.deb
 
       - name: Package AppImage
         run: |
@@ -125,18 +149,50 @@ jobs:
           cp -r packages/client/build/linux/x64/release/bundle/* AppDir/usr/bin/
           cp packages/client/assets/branding/512x512.png AppDir/app.fluentepub.png
           cp packages/client/assets/branding/512x512.png AppDir/usr/share/icons/hicolor/512x512/apps/app.fluentepub.png
-          cat <<EOF > AppDir/app.fluentepub.desktop
-          [Desktop Entry]
-          Name=Fluent Epub
-          Comment=WYSIWYG epub reader and editor
-          Exec=fluent_epub
-          Icon=app.fluentepub
-          Terminal=false
-          Type=Application
-          Categories=Office;TextEditor;Viewer;
-          EOF
+          cp stage/app.fluentepub.desktop AppDir/app.fluentepub.desktop
+          cp stage/app.fluentepub.desktop AppDir/usr/share/applications/
           chmod +x AppDir/usr/bin/fluent_epub
           ./appimagetool --appimage-extract-and-run AppDir linux-x86_64.AppImage
+
+      - name: Assert desktop integration
+        run: |
+          rm -rf debcheck appcheck && mkdir appcheck
+          dpkg-deb -x linux-amd64.deb debcheck
+          dpkg-deb -e linux-amd64.deb debcheck-ctl
+          d=debcheck/usr/share/applications/app.fluentepub.desktop
+          desktop-file-validate "$d"
+          grep -qx 'Icon=app.fluentepub' "$d"
+          grep -qx 'StartupWMClass=app.fluentepub' "$d"
+          grep -qx 'Exec=fluent_epub' "$d"
+          test -e debcheck/usr/share/icons/hicolor/512x512/apps/app.fluentepub.png
+          test -e debcheck/usr/share/pixmaps/app.fluentepub.png
+          test -e debcheck/usr/share/fluent-epub/data/flutter_assets/assets/branding/512x512.png
+          test -x debcheck/usr/share/fluent-epub/fluent_epub
+          test -e debcheck/usr/bin/fluent_epub
+          test -x debcheck-ctl/postinst
+          test -x debcheck-ctl/postrm
+          grep -q 'hicolor-icon-theme' debcheck-ctl/control
+          bad=$(dpkg-deb -c linux-amd64.deb | awk '$2 != "root/root" {print $2, $6}')
+          if [ -n "$bad" ]; then
+            echo "::error::deb entries not owned by root:"
+            echo "$bad"
+            exit 1
+          fi
+          glib=$(dpkg-query -W -f='${Version}' libglib2.0-0)
+          case "$glib" in
+            2.72.*) ;;
+            *) echo "::error::runner glib $glib is newer than the jammy 2.72 floor"; exit 1 ;;
+          esac
+          if ldd -r debcheck/usr/share/fluent-epub/fluent_epub 2>&1 | grep 'undefined symbol'; then
+            echo "::error::bundle links symbols missing from the jammy baseline"
+            exit 1
+          fi
+          ./linux-x86_64.AppImage --appimage-extract --appimage-extract-and-run 2>/dev/null || \
+            (cd appcheck && ../linux-x86_64.AppImage --appimage-extract)
+          desktop-file-validate appcheck/squashfs-root/app.fluentepub.desktop
+          test -e appcheck/squashfs-root/app.fluentepub.png
+          test -e appcheck/squashfs-root/usr/bin/data/flutter_assets/assets/branding/512x512.png
+          echo "desktop integration asserted (glib $glib)"
 
       - name: Find previous release tag
         id: prev_tag
