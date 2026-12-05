@@ -165,11 +165,12 @@ jobs:
 
       - name: Assert desktop integration
         run: |
+          trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
           rm -rf debcheck squashfs-root
           dpkg-deb -x linux-amd64.deb debcheck
           dpkg-deb -e linux-amd64.deb debcheck-ctl
           d=debcheck/usr/share/applications/app.fluentepub.desktop
-          desktop-file-validate "$d"
+          desktop-file-validate --no-hints "$d"
           grep -qx 'Icon=app.fluentepub' "$d"
           grep -qx 'StartupWMClass=app.fluentepub' "$d"
           grep -qx 'Exec=fluent_epub' "$d"
@@ -177,7 +178,7 @@ jobs:
           test -e debcheck/usr/share/pixmaps/app.fluentepub.png
           test -e debcheck/usr/share/fluent-epub/data/flutter_assets/assets/branding/512x512.png
           test -x debcheck/usr/share/fluent-epub/fluent_epub
-          test -e debcheck/usr/bin/fluent_epub
+          [ "$(readlink debcheck/usr/bin/fluent_epub)" = /usr/share/fluent-epub/fluent_epub ]
           test -x debcheck-ctl/postinst
           test -x debcheck-ctl/postrm
           grep -q 'hicolor-icon-theme' debcheck-ctl/control
@@ -187,7 +188,7 @@ jobs:
             echo "$bad"
             exit 1
           fi
-          glib=$(dpkg-query -W -f='${Version}' libglib2.0-0)
+          glib=$(dpkg-query -W -f='${Version} ' libglib2.0-0 | awk '{print $1}')
           case "$glib" in
             2.72.*) ;;
             *) echo "::error::runner glib $glib is newer than the jammy 2.72 floor"; exit 1 ;;
@@ -197,7 +198,7 @@ jobs:
             exit 1
           fi
           ./linux-x86_64.AppImage --appimage-extract
-          desktop-file-validate squashfs-root/app.fluentepub.desktop
+          desktop-file-validate --no-hints squashfs-root/app.fluentepub.desktop
           test -e squashfs-root/app.fluentepub.png
           test -e squashfs-root/usr/bin/fluent_epub
           test -e squashfs-root/usr/bin/data/flutter_assets/assets/branding/512x512.png
