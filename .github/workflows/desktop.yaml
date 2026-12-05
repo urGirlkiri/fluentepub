@@ -59,7 +59,7 @@ jobs:
     name: Linux and Release
     needs: detect-version-change
     if: needs.detect-version-change.outputs.changed == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -76,6 +76,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
             liblzma-dev desktop-file-utils
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build Linux Desktop
+        working-directory: packages/client
+        run: |
+          flutter config --enable-linux-desktop
+          flutter build linux --release
 
       - name: Stage desktop entry and icons
         run: |
@@ -156,7 +165,7 @@ jobs:
 
       - name: Assert desktop integration
         run: |
-          rm -rf debcheck appcheck && mkdir appcheck
+          rm -rf debcheck squashfs-root
           dpkg-deb -x linux-amd64.deb debcheck
           dpkg-deb -e linux-amd64.deb debcheck-ctl
           d=debcheck/usr/share/applications/app.fluentepub.desktop
@@ -187,11 +196,11 @@ jobs:
             echo "::error::bundle links symbols missing from the jammy baseline"
             exit 1
           fi
-          ./linux-x86_64.AppImage --appimage-extract --appimage-extract-and-run 2>/dev/null || \
-            (cd appcheck && ../linux-x86_64.AppImage --appimage-extract)
-          desktop-file-validate appcheck/squashfs-root/app.fluentepub.desktop
-          test -e appcheck/squashfs-root/app.fluentepub.png
-          test -e appcheck/squashfs-root/usr/bin/data/flutter_assets/assets/branding/512x512.png
+          ./linux-x86_64.AppImage --appimage-extract
+          desktop-file-validate squashfs-root/app.fluentepub.desktop
+          test -e squashfs-root/app.fluentepub.png
+          test -e squashfs-root/usr/bin/fluent_epub
+          test -e squashfs-root/usr/bin/data/flutter_assets/assets/branding/512x512.png
           echo "desktop integration asserted (glib $glib)"
 
       - name: Find previous release tag
@@ -265,6 +274,15 @@ jobs:
         with:
           bundle: linux.flatpak
           manifest-path: flatpak/app.fluentepub.yml
+
+      - name: Assert flatpak bundle is not empty
+        run: |
+          size=$(stat -c%s linux.flatpak)
+          if [ "$size" -lt 15000000 ]; then
+            echo "::error::flatpak is only $size bytes, app-dir was probably empty"
+            exit 1
+          fi
+          echo "flatpak bundle $size bytes"
 
       - name: Attach to Release
         uses: softprops/action-gh-release@v2

@@ -6,6 +6,7 @@ Exec=fluent_epub
 Icon=app.fluentepub
 Terminal=false
 Type=Application
+StartupWMClass=app.fluentepub
 Categories=Office;TextEditor;Viewer;
 Keywords=epub;reader;editor;book;library;
 StartupNotify=true
