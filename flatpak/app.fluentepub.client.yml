@@ -1,4 +1,4 @@
-app-id: app.fluentepub
+app-id: app.fluentepub.client
 runtime: org.freedesktop.Platform
 runtime-version: '24.08'
 sdk: org.freedesktop.Sdk
@@ -27,18 +27,18 @@ modules:
   - name: metadata
     buildsystem: simple
     build-commands:
-      - install -Dm644 app.fluentepub.desktop /app/share/applications/app.fluentepub.desktop
-      - install -Dm644 app.fluentepub.png /app/share/icons/hicolor/512x512/apps/app.fluentepub.png
+      - install -Dm644 app.fluentepub.client.desktop /app/share/applications/app.fluentepub.client.desktop
+      - install -Dm644 app.fluentepub.client.png /app/share/icons/hicolor/512x512/apps/app.fluentepub.client.png
     sources:
       - type: file
-        path: app.fluentepub.desktop
+        path: app.fluentepub.client.desktop
       - type: file
-        path: app.fluentepub.png
+        path: app.fluentepub.client.png
 
   - name: metainfo
     buildsystem: simple
     build-commands:
-      - install -Dm644 app.fluentepub.metainfo.xml /app/share/metainfo/app.fluentepub.metainfo.xml
+      - install -Dm644 app.fluentepub.client.metainfo.xml /app/share/metainfo/app.fluentepub.client.metainfo.xml
     sources:
       - type: file
-        path: app.fluentepub.metainfo.xml
+        path: app.fluentepub.client.metainfo.xml

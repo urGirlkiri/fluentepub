@@ -89,17 +89,17 @@ jobs:
       - name: Stage desktop entry and icons
         run: |
           mkdir -p stage/icons/hicolor/512x512/apps stage/pixmaps
-          cp packages/client/assets/branding/512x512.png stage/icons/hicolor/512x512/apps/app.fluentepub.png
-          cp packages/client/assets/branding/512x512.png stage/pixmaps/app.fluentepub.png
-          cat <<'DESKTOP' > stage/app.fluentepub.desktop
+          cp packages/client/assets/branding/512x512.png stage/icons/hicolor/512x512/apps/app.fluentepub.client.png
+          cp packages/client/assets/branding/512x512.png stage/pixmaps/app.fluentepub.client.png
+          cat <<'DESKTOP' > stage/app.fluentepub.client.desktop
           [Desktop Entry]
           Name=Fluent Epub
           Comment=WYSIWYG epub reader and editor
           Exec=fluent_epub
-          Icon=app.fluentepub
+          Icon=app.fluentepub.client
           Terminal=false
           Type=Application
-          StartupWMClass=app.fluentepub
+          StartupWMClass=app.fluentepub.client
           Categories=Office;TextEditor;Viewer;
           Keywords=epub;ebook;reader;editor;
           DESKTOP
@@ -113,7 +113,7 @@ jobs:
             debian_build/usr/share/icons debian_build/usr/share/pixmaps
           cp -r packages/client/build/linux/x64/release/bundle/* debian_build/usr/share/fluent-epub/
           ln -s /usr/share/fluent-epub/fluent_epub debian_build/usr/bin/fluent_epub
-          cp stage/app.fluentepub.desktop debian_build/usr/share/applications/
+          cp stage/app.fluentepub.client.desktop debian_build/usr/share/applications/
           cp -r stage/icons/. debian_build/usr/share/icons/
           cp -r stage/pixmaps/. debian_build/usr/share/pixmaps/
           cat <<EOF > debian_build/DEBIAN/control
@@ -156,10 +156,10 @@ jobs:
           chmod +x appimagetool
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/512x512/apps
           cp -r packages/client/build/linux/x64/release/bundle/* AppDir/usr/bin/
-          cp packages/client/assets/branding/512x512.png AppDir/app.fluentepub.png
-          cp packages/client/assets/branding/512x512.png AppDir/usr/share/icons/hicolor/512x512/apps/app.fluentepub.png
-          cp stage/app.fluentepub.desktop AppDir/app.fluentepub.desktop
-          cp stage/app.fluentepub.desktop AppDir/usr/share/applications/
+          cp packages/client/assets/branding/512x512.png AppDir/app.fluentepub.client.png
+          cp packages/client/assets/branding/512x512.png AppDir/usr/share/icons/hicolor/512x512/apps/app.fluentepub.client.png
+          cp stage/app.fluentepub.client.desktop AppDir/app.fluentepub.client.desktop
+          cp stage/app.fluentepub.client.desktop AppDir/usr/share/applications/
           chmod +x AppDir/usr/bin/fluent_epub
           ./appimagetool --appimage-extract-and-run AppDir linux-x86_64.AppImage
 
@@ -169,13 +169,13 @@ jobs:
           rm -rf debcheck squashfs-root
           dpkg-deb -x linux-amd64.deb debcheck
           dpkg-deb -e linux-amd64.deb debcheck-ctl
-          d=debcheck/usr/share/applications/app.fluentepub.desktop
+          d=debcheck/usr/share/applications/app.fluentepub.client.desktop
           desktop-file-validate --no-hints "$d"
-          grep -qx 'Icon=app.fluentepub' "$d"
-          grep -qx 'StartupWMClass=app.fluentepub' "$d"
+          grep -qx 'Icon=app.fluentepub.client' "$d"
+          grep -qx 'StartupWMClass=app.fluentepub.client' "$d"
           grep -qx 'Exec=fluent_epub' "$d"
-          test -e debcheck/usr/share/icons/hicolor/512x512/apps/app.fluentepub.png
-          test -e debcheck/usr/share/pixmaps/app.fluentepub.png
+          test -e debcheck/usr/share/icons/hicolor/512x512/apps/app.fluentepub.client.png
+          test -e debcheck/usr/share/pixmaps/app.fluentepub.client.png
           test -e debcheck/usr/share/fluent-epub/data/flutter_assets/assets/branding/512x512.png
           test -x debcheck/usr/share/fluent-epub/fluent_epub
           [ "$(readlink debcheck/usr/bin/fluent_epub)" = /usr/share/fluent-epub/fluent_epub ]
@@ -198,8 +198,8 @@ jobs:
             exit 1
           fi
           ./linux-x86_64.AppImage --appimage-extract
-          desktop-file-validate --no-hints squashfs-root/app.fluentepub.desktop
-          test -e squashfs-root/app.fluentepub.png
+          desktop-file-validate --no-hints squashfs-root/app.fluentepub.client.desktop
+          test -e squashfs-root/app.fluentepub.client.png
           test -e squashfs-root/usr/bin/fluent_epub
           test -e squashfs-root/usr/bin/data/flutter_assets/assets/branding/512x512.png
           echo "desktop integration asserted (glib $glib)"
@@ -267,14 +267,14 @@ jobs:
 
       - name: Stage Desktop, Icon and Metainfo
         run: |
-          cp packages/client/assets/branding/512x512.png flatpak/app.fluentepub.png
-          sed -i "s|@VERSION@|$(grep '^version:' packages/client/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)|; s|@DATE@|$(date -u +%F)|" flatpak/app.fluentepub.metainfo.xml
+          cp packages/client/assets/branding/512x512.png flatpak/app.fluentepub.client.png
+          sed -i "s|@VERSION@|$(grep '^version:' packages/client/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)|; s|@DATE@|$(date -u +%F)|" flatpak/app.fluentepub.client.metainfo.xml
 
       - name: Build Flatpak
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: linux.flatpak
-          manifest-path: flatpak/app.fluentepub.yml
+          manifest-path: flatpak/app.fluentepub.client.yml
 
       - name: Assert flatpak bundle is not empty
         run: |

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-    <id>app.fluentepub</id>
+    <id>app.fluentepub.client</id>
     <name>Fluent Epub</name>
     <summary>WYSIWYG epub reader and editor</summary>
     <metadata_license>FSFAP</metadata_license>
@@ -14,7 +14,7 @@
             <li>Works offline, your books stay on your device</li>
         </ul>
     </description>
-    <launchable type="desktop-id">app.fluentepub.desktop</launchable>
+    <launchable type="desktop-id">app.fluentepub.client.desktop</launchable>
     <url type="homepage">https://fluentepub.app</url>
     <url type="vcs-browser">https://github.com/urGirlkiri/fluentepub</url>
     <screenshots>
