@@ -1,0 +1,44 @@
+app-id: app.fluentepub
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: fluent_epub
+finish-args:
+  - --share=network
+  - --socket=x11
+  - --socket=wayland
+  - --device=dri
+  - --share=ipc
+  - --socket=portal
+  - --talk-name=org.freedesktop.portal.FileChooser
+  - --filesystem=xdg-documents
+  - --filesystem=xdg-download
+modules:
+  - name: fluent-epub
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/bin
+      - cp -r ./* /app/bin/
+      - chmod +x /app/bin/fluent_epub
+    sources:
+      - type: dir
+        path: app-dir
+
+  - name: metadata
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 app.fluentepub.desktop /app/share/applications/app.fluentepub.desktop
+      - install -Dm644 app.fluentepub.png /app/share/icons/hicolor/512x512/apps/app.fluentepub.png
+    sources:
+      - type: file
+        path: app.fluentepub.desktop
+      - type: file
+        path: app.fluentepub.png
+
+  - name: metainfo
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 app.fluentepub.metainfo.xml /app/share/metainfo/app.fluentepub.metainfo.xml
+    sources:
+      - type: file
+        path: app.fluentepub.metainfo.xml

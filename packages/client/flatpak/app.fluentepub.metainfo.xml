@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+    <id>app.fluentepub</id>
+    <name>Fluent Epub</name>
+    <summary>WYSIWYG epub reader and editor</summary>
+    <metadata_license>FSFAP</metadata_license>
+    <project_license>GPL-3.0-or-later</project_license>
+    <description>
+        <p>Read and edit epub books in a WYSIWYG editor.</p>
+        <ul>
+            <li>WYSIWYG editing instead of raw XHTML</li>
+            <li>Library with covers, favourites and sorting</li>
+            <li>Text to speech for hands-free reading</li>
+            <li>Works offline, your books stay on your device</li>
+        </ul>
+    </description>
+    <launchable type="desktop-id">app.fluentepub.desktop</launchable>
+    <url type="homepage">https://fluentepub.app</url>
+    <url type="vcs-browser">https://github.com/urGirlkiri/fluentepub</url>
+    <screenshots>
+        <screenshot type="default">
+            <image>https://raw.githubusercontent.com/urGirlkiri/fluentepub/main/assets/image.webp</image>
+            <caption>Fluent Epub library and reading view</caption>
+        </screenshot>
+    </screenshots>
+    <releases>
+        <release version="@VERSION@" date="@DATE@">
+            <description>
+                <p>Desktop release for Linux, Windows and macOS.</p>
+            </description>
+        </release>
+    </releases>
+</component>

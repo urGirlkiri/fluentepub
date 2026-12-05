@@ -238,3 +238,38 @@ jobs:
         with:
           name: linux-bundle
           path: packages/client/build/linux/x64/release/bundle/
+          
+  build-flatpak:
+    name: Flatpak
+    needs: [build-and-release, detect-version-change]
+    runs-on: ubuntu-latest
+    container:
+      image: bilelmoussaoui/flatpak-github-actions:freedesktop-24.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Linux Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-bundle
+          path: flatpak/app-dir/
+
+      - name: Stage Desktop, Icon and Metainfo
+        run: |
+          cp packages/client/assets/branding/512x512.png flatpak/app.fluentepub.png
+          sed -i "s|@VERSION@|$(grep '^version:' packages/client/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)|; s|@DATE@|$(date -u +%F)|" flatpak/app.fluentepub.metainfo.xml
+
+      - name: Build Flatpak
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: linux.flatpak
+          manifest-path: flatpak/app.fluentepub.yml
+
+      - name: Attach to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.detect-version-change.outputs.release_version }}
+          files: linux.flatpak
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

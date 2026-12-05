@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Fluent Epub
+Comment=WYSIWYG epub reader and editor
+GenericName=Epub Reader and Editor
+Exec=fluent_epub
+Icon=app.fluentepub
+Terminal=false
+Type=Application
+Categories=Office;TextEditor;Viewer;
+Keywords=epub;reader;editor;book;library;
+StartupNotify=true
