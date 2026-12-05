@@ -270,6 +270,28 @@ jobs:
           cp packages/client/assets/branding/512x512.png flatpak/app.fluentepub.client.png
           sed -i "s|@VERSION@|$(grep '^version:' packages/client/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)|; s|@DATE@|$(date -u +%F)|" flatpak/app.fluentepub.client.metainfo.xml
 
+      - name: Assert flatpak finish-args are valid
+        run: |
+          trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
+          probe=$(flatpak run --socket=__probe__ --command=true x 2>&1) || true
+          accepted=$(printf '%s' "$probe" | sed -n 's/.*valid types are: //p' | tr ',' ' ')
+          if [ -z "$accepted" ]; then
+            echo "::warning::flatpak did not list socket types, skipping the preflight"
+            exit 0
+          fi
+          echo "flatpak accepts:$accepted"
+          for a in $(awk '/^finish-args:/{f=1;next} f&&/^  - /{print;next} f{exit}' flatpak/app.fluentepub.client.yml); do
+            case "$a" in
+              --socket=*)
+                v=${a#--socket=}
+                case " $accepted " in
+                  *" $v "*) ;;
+                  *) echo "::error::$a is not accepted by this flatpak"; exit 1 ;;
+                esac ;;
+            esac
+          done
+          echo "all finish-args sockets valid"
+
       - name: Build Flatpak
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:

@@ -5,11 +5,11 @@ sdk: org.freedesktop.Sdk
 command: fluent_epub
 finish-args:
   - --share=network
-  - --socket=x11
+  - --socket=fallback-x11
   - --socket=wayland
+  - --socket=pulseaudio
   - --device=dri
   - --share=ipc
-  - --socket=portal
   - --talk-name=org.freedesktop.portal.FileChooser
   - --filesystem=xdg-documents
   - --filesystem=xdg-download
