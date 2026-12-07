@@ -328,3 +328,70 @@ jobs:
           files: linux.flatpak
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-windows:
+    name: Windows
+    needs: [build-and-release, detect-version-change]
+    if: needs.detect-version-change.outputs.changed == 'true'
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build Windows Desktop
+        working-directory: packages/client
+        run: |
+          trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
+          flutter config --enable-windows-desktop
+          flutter build windows --release
+
+      - name: Assert native exe was produced
+        working-directory: packages/client
+        run: |
+          trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
+          test -f build/windows/x64/runner/Release/fluent_epub.exe
+          test -f build/windows/x64/runner/Release/flutter_windows.dll
+
+      - name: Package MSIX
+        working-directory: packages/client
+        run: |
+          trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
+          dart run msix:create --store --build-windows=false
+
+      - name: Assert MSIX is a real package
+        working-directory: packages/client
+        shell: pwsh
+        run: |
+          $dir = 'build\windows\x64\runner\Release'
+          $found = @(Get-ChildItem -Path $dir -Filter *.msix -ErrorAction Stop)
+          if ($found.Count -ne 1) { throw "expected exactly one .msix in $dir, found $($found.Count)" }
+          if ($found[0].Name -ne 'windows.msix') { throw "msix_config output_name is not 'windows', got $($found[0].Name)" }
+          if ($found[0].Length -lt 1000000) { throw "windows.msix is only $($found[0].Length) bytes" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $dir).Path + '\windows.msix')
+          try { $names = @($zip.Entries | ForEach-Object { $_.FullName }) } finally { $zip.Dispose() }
+          foreach ($required in @('AppxManifest.xml', 'fluent_epub.exe')) {
+            if (-not ($names -contains $required)) {
+              throw "$required missing from windows.msix, entries: $($names -join ', ')"
+            }
+          }
+          "windows.msix $($found[0].Length) bytes, manifest and exe present"
+
+      - name: Attach to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.detect-version-change.outputs.release_version }}
+          files: packages/client/build/windows/x64/runner/Release/windows.msix
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
