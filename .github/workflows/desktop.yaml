@@ -430,3 +430,82 @@ jobs:
           files: packages/client/build/windows/x64/runner/Release/windows.msix
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-macos:
+    name: macOS
+    needs: [build-and-release, detect-version-change]
+    if: needs.detect-version-change.outputs.changed == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build macOS Release
+        working-directory: packages/client
+        run: |
+          trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
+          flutter config --enable-macos-desktop
+          flutter build macos --release
+
+      - name: Assert the bundle carries the release entitlements
+        working-directory: packages/client
+        run: |
+          trap 'echo "::error::failed: $BASH_COMMAND"; ls -l build/macos/Build/Products/Release >&2' ERR
+          app="build/macos/Build/Products/Release/Fluent Epub.app"
+          test -x "$app/Contents/MacOS/Fluent Epub"
+          lipo -archs "$app/Contents/MacOS/Fluent Epub"
+          codesign -d --entitlements :- "$app" > /tmp/release-entitlements.plist
+          for key in com.apple.security.app-sandbox \
+            com.apple.security.network.client \
+            com.apple.security.files.user-selected.read-write; do
+            if ! plutil -extract "$key" raw /tmp/release-entitlements.plist >/dev/null; then
+              echo "::error::$key missing from the signed bundle"
+              cat /tmp/release-entitlements.plist >&2
+              exit 1
+            fi
+          done
+          echo "signed, sandboxed, with network client and user-selected read-write"
+
+      - name: Package macOS App
+        run: |
+          trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
+          cd packages/client/build/macos/Build/Products/Release
+          zip -q -r "$GITHUB_WORKSPACE/macos.zip" *.app
+          test -s "$GITHUB_WORKSPACE/macos.zip"
+
+      - name: Assert the zip keeps the bundle layout
+        run: |
+          trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
+          listing=$(unzip -l macos.zip)
+          for entry in "Fluent Epub.app/Contents/Info.plist" \
+            "Fluent Epub.app/Contents/MacOS/Fluent Epub" \
+            "Fluent Epub.app/Contents/Frameworks/FlutterMacOS.framework" \
+            "Fluent Epub.app/Contents/_CodeSignature/CodeResources"; do
+            case "$listing" in
+              *"$entry"*) ;;
+              *)
+                echo "::error::$entry missing from macos.zip"
+                printf '%s\n' "$listing" | head -30 >&2
+                exit 1 ;;
+            esac
+          done
+          echo "macos.zip $(wc -c < macos.zip) bytes, bundle and signature intact"
+
+      - name: Attach to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.detect-version-change.outputs.release_version }}
+          files: macos.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
