@@ -398,36 +398,73 @@ jobs:
           test -f build/windows/x64/runner/Release/fluent_epub.exe
           test -f build/windows/x64/runner/Release/flutter_windows.dll
 
-      - name: Package MSIX
-        working-directory: packages/client
+      - name: Fetch the Visual C++ runtime
         run: |
           trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
-          dart run msix:create --store --build-windows=false
+          curl -sSL -o packages/client/windows/installer/vc_redist.x64.exe \
+            https://aka.ms/vs/17/release/vc_redist.x64.exe
+          test "$(head -c 2 packages/client/windows/installer/vc_redist.x64.exe)" = "MZ"
+          size=$(wc -c < packages/client/windows/installer/vc_redist.x64.exe)
+          if [ "$size" -lt 20000000 ]; then
+            echo "::error::vc_redist.x64.exe is only $size bytes, the download was a redirect page"
+            exit 1
+          fi
+          echo "redistributable staged: $size bytes"
 
-      - name: Assert MSIX is a real package
-        working-directory: packages/client
+      - name: Build the installer
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ needs.detect-version-change.outputs.release_version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe missing from the runner at $iscc" }
+          & $iscc "/DAppVersion=$env:APP_VERSION" "/DOutputDir=$env:GITHUB_WORKSPACE" `
+            "packages\client\windows\installer\fluent_epub.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed with exit code $LASTEXITCODE" }
+
+      - name: Package the portable zip
         shell: pwsh
         run: |
-          $dir = 'build\windows\x64\runner\Release'
-          $found = @(Get-ChildItem -Path $dir -Filter *.msix -ErrorAction Stop)
-          if ($found.Count -ne 1) { throw "expected exactly one .msix in $dir, found $($found.Count)" }
-          if ($found[0].Name -ne 'windows.msix') { throw "msix_config output_name is not 'windows', got $($found[0].Name)" }
-          if ($found[0].Length -lt 1000000) { throw "windows.msix is only $($found[0].Length) bytes" }
+          $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $dir).Path + '\windows.msix')
-          try { $names = @($zip.Entries | ForEach-Object { $_.FullName }) } finally { $zip.Dispose() }
-          foreach ($required in @('AppxManifest.xml', 'fluent_epub.exe')) {
+          $src = (Resolve-Path 'packages\client\build\windows\x64\runner\Release').Path
+          $dst = Join-Path $env:GITHUB_WORKSPACE 'windows-portable.zip'
+          [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            $src, $dst, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+          "windows-portable.zip $((Get-Item $dst).Length) bytes"
+
+      - name: Assert both Windows assets are usable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:GITHUB_WORKSPACE 'windows-setup.exe'
+          if (-not (Test-Path $setup)) { throw 'windows-setup.exe was not produced' }
+          $bytes = (Get-Item $setup).Length
+          if ($bytes -lt 5000000) { throw "windows-setup.exe is only $bytes bytes, it cannot hold the app" }
+          $fs = [System.IO.File]::OpenRead($setup)
+          try { $mz = @($fs.ReadByte(), $fs.ReadByte()) } finally { $fs.Dispose() }
+          if (-not ($mz[0] -eq 0x4D -and $mz[1] -eq 0x5A)) { throw 'windows-setup.exe is not a PE executable' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path 'windows-portable.zip').Path)
+          try { $names = @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }) } finally { $zip.Dispose() }
+          foreach ($required in @('fluent_epub.exe', 'flutter_windows.dll')) {
             if (-not ($names -contains $required)) {
-              throw "$required missing from windows.msix, entries: $($names -join ', ')"
+              throw "$required missing from windows-portable.zip, entries: $($names -join ', ')"
             }
           }
-          "windows.msix $($found[0].Length) bytes, manifest and exe present"
+          if (@($names | Where-Object { $_ -like 'data/flutter_assets/*' }).Count -eq 0) {
+            throw "data/flutter_assets is empty in windows-portable.zip, entries: $($names -join ', ')"
+          }
+          "windows-setup.exe $bytes bytes and windows-portable.zip both carry the app"
 
       - name: Attach to Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.detect-version-change.outputs.release_version }}
-          files: packages/client/build/windows/x64/runner/Release/windows.msix
+          files: |
+            windows-setup.exe
+            windows-portable.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -465,16 +502,29 @@ jobs:
           app="build/macos/Build/Products/Release/Fluent Epub.app"
           test -x "$app/Contents/MacOS/Fluent Epub"
           lipo -archs "$app/Contents/MacOS/Fluent Epub"
-          codesign -d --entitlements :- "$app" > /tmp/release-entitlements.plist
+          if ! dump=$(codesign -d --entitlements :- "$app" 2>/dev/null); then
+            echo "::error::the released bundle is not signed"
+            exit 1
+          fi
+          flat=${dump//$'\n'/}
+          flat=${flat//$'\t'/}
+          flat=${flat// /}
           for key in com.apple.security.app-sandbox \
             com.apple.security.network.client \
             com.apple.security.files.user-selected.read-write; do
-            if ! plutil -extract "$key" raw /tmp/release-entitlements.plist >/dev/null; then
-              echo "::error::$key missing from the signed bundle"
-              cat /tmp/release-entitlements.plist >&2
-              exit 1
-            fi
+            case "$flat" in
+              *"<key>$key</key><true/>"*) ;;
+              *)
+                echo "::error::$key not enabled in the signed bundle"
+                printf '%s\n' "$dump" >&2
+                exit 1 ;;
+            esac
           done
+          if [[ "$flat" == *"<key>com.apple.security.get-task-allow</key><true/>"* ]]; then
+            echo "::error::the released bundle allows debugger attach (get-task-allow)"
+            printf '%s\n' "$dump" >&2
+            exit 1
+          fi
           echo "signed, sandboxed, with network client and user-selected read-write"
 
       - name: Package macOS App

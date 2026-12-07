@@ -14,3 +14,6 @@ build/
 
 # Test related files
 coverage/
+
+# Fetched by CI before compiling windows/installer/fluent_epub.iss
+packages/client/windows/installer/vc_redist.x64.exe

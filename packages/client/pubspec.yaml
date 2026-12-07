@@ -44,7 +44,6 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  msix: ^3.16.13
   flutter_lints: ^6.0.0
   drift_dev: ^2.33.0
   build_runner: ^2.15.0
@@ -67,12 +66,3 @@ flutter_launcher_icons:
   web:
     generate: true
     image_path: "assets/branding/512x512.png"
-
-msix_config:
-  display_name: Fluent Epub
-  publisher_display_name: Ghetto Coders
-  identity_name: GhettoCoders.FluentEpub
-  publisher: CN=9AD0141A-3599-4A6C-BC62-AFB18E2AF8EC
-  logo_path: assets/branding/512x512.png
-  output_name: windows
-  capabilities: "internetClient"
