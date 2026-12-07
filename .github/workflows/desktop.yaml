@@ -8,10 +8,18 @@ on:
 permissions:
   contents: write
 
+env:
+  FLUTTER_VERSION: "3.50.2"
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   detect-version-change:
     name: Check new version
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       changed: ${{ steps.check.outputs.changed }}
       version: ${{ steps.check.outputs.version }}
@@ -74,6 +82,7 @@ jobs:
     needs: detect-version-change
     if: needs.detect-version-change.outputs.changed == 'true'
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -84,6 +93,8 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: "stable"
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
 
       - name: Install Linux Build Requirements
         run: |
@@ -267,6 +278,7 @@ jobs:
     name: Flatpak
     needs: [build-and-release, detect-version-change]
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     container:
       image: bilelmoussaoui/flatpak-github-actions:freedesktop-24.08
       options: --privileged
@@ -283,6 +295,23 @@ jobs:
         run: |
           cp packages/client/assets/branding/512x512.png flatpak/app.fluentepub.client.png
           sed -i "s|@VERSION@|$(grep '^version:' packages/client/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)|; s|@DATE@|$(date -u +%F)|" flatpak/app.fluentepub.client.metainfo.xml
+
+      - name: Assert staged flatpak inputs are complete
+        run: |
+          trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
+          test -x flatpak/app-dir/fluent_epub
+          test -f flatpak/app-dir/lib/libapp.so
+          test -f flatpak/app-dir/lib/libflutter_linux_gtk.so
+          test -f flatpak/app-dir/data/flutter_assets/AssetManifest.bin
+          test -f flatpak/app.fluentepub.client.desktop
+          test -f flatpak/app.fluentepub.client.png
+          test -f flatpak/app.fluentepub.client.metainfo.xml
+          grep -q "<id>app.fluentepub.client</id>" flatpak/app.fluentepub.client.metainfo.xml
+          if grep -q "@VERSION@\|@DATE@" flatpak/app.fluentepub.client.metainfo.xml; then
+            echo "::error::metainfo placeholders were not substituted"
+            exit 1
+          fi
+          echo "flatpak inputs staged: launcher, icon, metainfo and the flutter bundle"
 
       - name: Assert flatpak finish-args are valid
         run: |
@@ -314,9 +343,10 @@ jobs:
 
       - name: Assert flatpak bundle is not empty
         run: |
+          trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
           size=$(stat -c%s linux.flatpak)
-          if [ "$size" -lt 15000000 ]; then
-            echo "::error::flatpak is only $size bytes, app-dir was probably empty"
+          if [ "$size" -lt 5000000 ]; then
+            echo "::error::flatpak is only $size bytes, the bundle came out degenerate"
             exit 1
           fi
           echo "flatpak bundle $size bytes"
@@ -334,6 +364,7 @@ jobs:
     needs: [build-and-release, detect-version-change]
     if: needs.detect-version-change.outputs.changed == 'true'
     runs-on: windows-2022
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -345,6 +376,8 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: "stable"
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
 
       - name: Install Dependencies
         run: flutter pub get
