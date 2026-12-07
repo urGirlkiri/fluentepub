@@ -298,11 +298,13 @@ jobs:
 
       - name: Assert staged flatpak inputs are complete
         run: |
-          trap 'echo "::error::failed: $BASH_COMMAND" >&2' ERR
-          test -x flatpak/app-dir/fluent_epub
-          test -f flatpak/app-dir/lib/libapp.so
-          test -f flatpak/app-dir/lib/libflutter_linux_gtk.so
-          test -f flatpak/app-dir/data/flutter_assets/AssetManifest.bin
+          trap 'echo "::error::failed: $BASH_COMMAND"; ls -l flatpak/app-dir >&2' ERR
+          # -s, not -x: download-artifact does not restore the exec bit, which is
+          # why the manifest chmods /app/bin/fluent_epub itself.
+          test -s flatpak/app-dir/fluent_epub
+          test -s flatpak/app-dir/lib/libapp.so
+          test -s flatpak/app-dir/lib/libflutter_linux_gtk.so
+          test -s flatpak/app-dir/data/flutter_assets/AssetManifest.bin
           test -f flatpak/app.fluentepub.client.desktop
           test -f flatpak/app.fluentepub.client.png
           test -f flatpak/app.fluentepub.client.metainfo.xml

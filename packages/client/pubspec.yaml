@@ -75,4 +75,4 @@ msix_config:
   publisher: CN=9AD0141A-3599-4A6C-BC62-AFB18E2AF8EC
   logo_path: assets/branding/512x512.png
   output_name: windows
-  capabilities: internetClient, runFullTrust
+  capabilities: "internetClient"
